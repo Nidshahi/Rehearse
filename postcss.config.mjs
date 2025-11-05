@@ -1,7 +1,10 @@
 const config = {
   plugins: {
-    "@tailwindcss/postcss": {},
+    // This is the correct PostCSS plugin for Tailwind CSS v4
+    '@tailwindcss/postcss': {}, 
+    
   },
 };
 
-export default config;
+
+export default config
