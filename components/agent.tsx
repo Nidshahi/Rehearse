@@ -1,5 +1,8 @@
-import React from 'react'
+'use client';
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Image from 'next/image';
+import { vapi } from "@/lib/vapi.sdk";
 import { cn } from '@/lib/utils';
 enum CallStatus {
   INACTIVE = "INACTIVE",
@@ -8,11 +11,107 @@ enum CallStatus {
   FINISHED = "FINISHED",
 }
 
+interface SavedMessage {
+  role: "user" | "system" | "assistant";
+  content: string;
+}
+const Agent = ({
+  userId,
+  //interviewId,
+   userName,
+  type,
+  }:AgentProps) => {
+    const router = useRouter();
+     const [callStatus, setCallStatus] = useState<CallStatus>(CallStatus.INACTIVE);
+  const [messages, setMessages] = useState<SavedMessage[]>([]);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  //const [lastMessage, setLastMessage] = useState<string>("");
+ 
+  useEffect(() => {
+    const onCallStart = () => {
+      setCallStatus(CallStatus.ACTIVE);
+    };
 
-const Agent = ({userName}:AgentProps) => {
-    const callStatus =  CallStatus.ACTIVE;
-    const isSpeaking=true;
-    
+    const onCallEnd = () => {
+      setCallStatus(CallStatus.FINISHED);
+    };
+
+    const onMessage = (message: Message) => {
+      if (message.type === "transcript" && message.transcriptType === "final") {
+        const newMessage = { role: message.role, content: message.transcript };
+        setMessages((prev) => [...prev, newMessage]);
+      }
+    };
+
+    const onSpeechStart = () => {
+      console.log("speech start");
+      setIsSpeaking(true);
+    };
+
+    const onSpeechEnd = () => {
+      console.log("speech end");
+      setIsSpeaking(false);
+    };
+
+    const onError = (error: Error) => {
+      console.log("Error:", error);
+    };
+
+    vapi.on("call-start", onCallStart);
+    vapi.on("call-end", onCallEnd);
+    vapi.on("message", onMessage);
+    vapi.on("speech-start", onSpeechStart);
+    vapi.on("speech-end", onSpeechEnd);
+    vapi.on("error", onError);
+
+    return () => {
+      vapi.off("call-start", onCallStart);
+      vapi.off("call-end", onCallEnd);
+      vapi.off("message", onMessage);
+      vapi.off("speech-start", onSpeechStart);
+      vapi.off("speech-end", onSpeechEnd);
+      vapi.off("error", onError);
+    };
+  }, []);   
+
+useEffect(()=>{
+ if (callStatus === CallStatus.FINISHED) {
+      if (type === "generate") {
+        router.push("/");
+      } 
+    }
+},[messages,callStatus, type ,userId,router]);
+
+const handleCall = async () => {
+  try {
+    setCallStatus(CallStatus.CONNECTING);
+
+    console.log("Starting Vapi call...");
+   await vapi.start(
+            "10c97b1d-911a-4f82-9727-94f579ee5386", { // <-- assistant ID as 1st argument
+            
+                    variableValues: { // <-- Variables are correctly nested here
+                        username: userName,
+                        userid: userId,
+                    },
+                },
+            
+        );
+
+  } catch (error) {
+    console.error("Vapi start failed:", error);
+    setCallStatus(CallStatus.INACTIVE);
+  }
+};
+
+
+const handleDisconnect = async() =>{
+    setCallStatus(CallStatus.FINISHED);
+    vapi.stop();
+};
+//const latestMessage=messages[messages.length-1]?.content;
+const isCallInactiveOrFinished=callStatus === CallStatus.INACTIVE ||
+callStatus === CallStatus.FINISHED; // <-- CORRECTED
   return (
     <>
     <div className='call-view'>
@@ -32,11 +131,11 @@ className='rounded-full object-cover size-[120px]'/>
               </div>
         </div>
         </div>
-        
+
         <div className='w-full flex justify-center'>
         
             {callStatus !== 'ACTIVE' ? (
-                <button className='relative btn-call'>
+                <button className='relative btn-call' onClick={handleCall}>
                   <span
               className={cn(
                 "absolute animate-ping rounded-full opacity-75",
@@ -44,12 +143,12 @@ className='rounded-full object-cover size-[120px]'/>
               )}
             />
             <span>
-                {callStatus === "INACTIVE" || "FINISHED" ? 'Call' : '.....'}
+                {isCallInactiveOrFinished ? 'Call' : '.....'}
             </span>
             
                 </button>
             ):(
-                <button className='btn-disconnect'>
+                <button className='btn-disconnect'  onClick={handleDisconnect}>
                     End
                 </button>
             )}   
